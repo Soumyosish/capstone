@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Haptic Sheath — a field manual for force feedback</title>
+<meta name="claude:search" content="Interactive simulation of a force-sensing haptic sleeve on a hand-held tool. Drag a pressure slider or play a demo and watch a sensor, microcontroller and vibration motor react, styled as a printed field manual. Similar to an engineering explainer or lab simulator.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<script>
+  tailwind.config = { theme: { extend: {
+    fontFamily: { display: ['"Instrument Serif"', 'Georgia', 'serif'], mono: ['"DM Mono"', 'ui-monospace', 'monospace'] },
+    colors: { paper: '#ebe5d6', ink: '#16120f', flame: '#ff4b1f', ochre: '#d9a21b' }
+  } } }
+</script>
+<style>
+  body { background: #ebe5d6; color: #16120f; padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
+  /* paper grain */
+  body::after { content:""; position:fixed; inset:0; pointer-events:none; opacity:.35; mix-blend-mode:multiply;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence baseFrequency='.8' numOctaves='2'/%3E%3CfeColorMatrix values='0 0 0 0 .3 0 0 0 0 .25 0 0 0 0 .2 0 0 0 .5 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E"); }
+
+  /* custom slider */
+  input[type=range] { -webkit-appearance:none; appearance:none; background:transparent; width:100%; height:44px; cursor:grab; }
+  input[type=range]::-webkit-slider-runnable-track { height:2px; background:#16120f; }
+  input[type=range]::-moz-range-track { height:2px; background:#16120f; }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance:none; width:34px; height:34px; margin-top:-16px; border-radius:50%; background:#ff4b1f; border:2px solid #16120f; box-shadow:3px 3px 0 #16120f; }
+  input[type=range]::-moz-range-thumb { width:30px; height:30px; border-radius:50%; background:#ff4b1f; border:2px solid #16120f; box-shadow:3px 3px 0 #16120f; }
+
+  .plate { transition: background-color .15s, color .15s; }
+  .buzz { animation: buzz .06s infinite; }
+  .arc { animation: arc .35s ease-in-out infinite alternate; }
+  @keyframes arc { from{opacity:.25} to{opacity:1} }
+  .shake { animation: shake .07s infinite; }
+  .ring { transform-origin:620px 232px; animation: ring 1s ease-out infinite; }
+  .hatch { fill:url(#hatch); }
+  .lvl[aria-pressed=true] { background:#16120f; color:#ebe5d6; }
+  .node.on .dot { background:#16120f; }
+  .node.on.hot .dot { background:#ff4b1f; }
+  .node.on .txt { opacity:1; }
+  @media (max-width:1023px){ .node .dot{display:none!important} .node{padding-top:0!important} }
+  @keyframes shake { 25%{transform:translate(-2px,1px)} 75%{transform:translate(2px,-1px)} }
+  @keyframes ring  { from{opacity:.9; transform:scale(.5)} to{opacity:0; transform:scale(2.4)} }
+  @keyframes buzz  { 0%,100%{transform:translate(0,0)} 25%{transform:translate(-3px,2px)} 50%{transform:translate(3px,-2px)} 75%{transform:translate(-2px,-3px)} }
+  @media (prefers-reduced-motion: reduce){ *{animation:none!important} }
+</style>
+</head>
+
+<body class="font-mono text-[13px] leading-relaxed antialiased">
+<main class="mx-auto max-w-[1180px] px-5 sm:px-8">
+
+  <!-- masthead -->
+  <header class="flex items-baseline justify-between border-b-2 border-ink py-4">
+    <p class="font-display text-2xl italic">Haptic Sheath</p>
+    <p class="hidden sm:block">Field manual · force feedback for hand‑held tools · CSE339</p>
+    <p class="flex items-center gap-2"><span class="h-2 w-2 animate-pulse rounded-full bg-flame"></span>running</p>
+  </header>
+
+  <!-- headline -->
+  <section class="grid gap-8 py-14 md:grid-cols-12 md:py-20">
+    <h1 class="font-display text-[clamp(3.2rem,9vw,8rem)] leading-[.92] tracking-tight md:col-span-8">
+      A sleeve that tells you when to <em class="text-flame">ease&nbsp;off.</em>
+    </h1>
+    <p class="max-w-xs self-end md:col-span-4">
+      Press a tool too hard and a thin pressure sensor notices before your hand does.
+      A tiny motor then buzzes. Drag the slider below and watch it happen, part by part.
+    </p>
+  </section>
+
+  <!-- THE PLATE (live drawing) -->
+  <section id="plate" class="plate relative border-2 border-ink">
+    <div class="flex items-center justify-between border-b-2 border-ink px-4 py-2">
+      <span>Plate I — pressure on the sleeve</span>
+      <span id="status" class="font-medium">Safe</span>
+    </div>
+
+    <div class="grid md:grid-cols-[1fr_260px]">
+      <svg viewBox="0 0 900 340" class="w-full" role="img" aria-label="Line drawing of a finger pressing a tool with a sensing sleeve" fill="none" stroke="currentColor" stroke-width="2" font-family="DM Mono" font-size="12">
+        <defs>
+          <pattern id="hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="7" stroke="currentColor" stroke-width="1" opacity=".35"/></pattern>
+        </defs>
+
+        <!-- tool shaft -->
+        <polygon points="130,218 130,248 22,312" fill="#a9b3c9" stroke-width="2" stroke-linejoin="round"/>
+        <rect x="120" y="212" width="90" height="40" rx="8" fill="#8f9bb5" stroke-width="2"/>
+        <rect x="630" y="212" width="130" height="40" rx="8" fill="#8f9bb5" stroke-width="2"/>
+        
+        <rect x="210" y="214" width="420" height="36" fill="#bdb6a6" stroke="none"/>
+        <rect x="210" y="214" width="420" height="36" class="hatch" stroke="none"/>
+
+        <!-- sleeve (shakes) -->
+        <g id="sleeve">
+          <rect x="190" y="165" width="460" height="134" rx="60" fill="#9cc7b3" stroke-width="3"/>
+          <rect x="190" y="165" width="460" height="134" rx="60" class="hatch" stroke="none"/>
+          <rect x="250" y="200" width="140" height="64" rx="6" fill="#f2b632"/>
+          <text x="320" y="237" text-anchor="middle" font-weight="500" fill="#16120f" stroke="none">FSR</text>
+          <rect x="420" y="200" width="90" height="64" rx="6" fill="#3f6b9a"/>
+          <path d="M432 215h66M432 232h66M432 249h40" stroke="#ebe5d6" stroke-width="1.5"/>
+          <g id="motorGroup"><circle id="motor" cx="590" cy="232" r="26" fill="#8b8576" stroke-width="3"/>
+          <path d="M578 232h6l4-9 6 18 4-9h6" stroke-width="2"/></g>
+        </g>
+
+        <!-- vibration rings -->
+        <g id="rings" opacity="0" fill="none" stroke="#ff4b1f" stroke-width="5" stroke-linecap="round">
+          <path class="arc" d="M556 150q-14-18 0-36"/>
+          <path class="arc" style="animation-delay:.12s" d="M590 142q-16-22 0-44"/>
+          <path class="arc" style="animation-delay:.24s" d="M624 150q-14-18 0-36"/>
+          
+        </g>
+
+        <!-- finger -->
+        <g id="finger" style="transition:transform .06s linear">
+          <path d="M175 20v70c0 40 25 62 60 62s60-22 60-62V20" fill="#ebe5d6" stroke-width="3"/>
+          <path d="M205 120c10 14 40 14 56 0" stroke-width="1.5"/>
+        </g>
+
+        <!-- callouts -->
+        <g stroke-width="1.2" fill="currentColor" stroke="currentColor">
+          <path d="M320 200V120h80" fill="none"/><text x="406" y="124" stroke="none">force‑sensing resistor</text>
+          <path d="M470 264v50h60" fill="none"/><text x="536" y="318" stroke="none">microcontroller</text>
+          <path d="M590 258v34" fill="none"/><text x="600" y="292" stroke="none">vibration motor</text>
+          <text x="40" y="332" stroke="none">tool tip</text>
+        </g>
+      </svg>
+
+      <!-- big reading -->
+      <div class="flex flex-col justify-between border-t-2 border-ink p-5 md:border-l-2 md:border-t-0">
+        <p>Finger force</p>
+        <p class="font-display text-[8rem] leading-none tabular-nums md:text-[9rem]"><span id="forceValue">0</span><span class="text-4xl">%</span></p>
+        <div>
+          <div class="relative h-3 border-2 border-ink">
+            <div id="bar" class="h-full bg-ink"></div>
+            <i id="mark" class="absolute -top-2 h-6 w-[3px] bg-flame"></i>
+          </div>
+          <p class="mt-2">limit <b id="limitText">50%</b></p>
+        </div>
+      </div>
+    </div>
+
+    <!-- controls -->
+    <div class="grid gap-6 border-t-2 border-ink p-5 md:grid-cols-[1fr_auto] md:items-center">
+      <div>
+        <label for="force" class="sr-only">Finger force</label>
+        <input id="force" type="range" min="0" max="100" value="0">
+      </div>
+      <div class="flex flex-wrap items-center gap-3">
+        <div class="flex border-2 border-ink" role="group" aria-label="Warning sensitivity">
+          <button class="lvl px-4 py-2" data-level="low"  aria-pressed="false">low 70</button>
+          <button class="lvl border-x-2 border-ink px-4 py-2" data-level="med" aria-pressed="true">mid 50</button>
+          <button class="lvl px-4 py-2" data-level="high" aria-pressed="false">high 30</button>
+        </div>
+        <button id="demo" class="rounded-full border-2 border-ink px-5 py-2 transition hover:bg-ink hover:text-paper">play demo</button>
+        <button id="reset" class="underline underline-offset-4">reset</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ledger + trace -->
+  <section class="mt-14 grid gap-12 md:grid-cols-12">
+    <div class="md:col-span-5">
+      <h2 class="mb-4 font-display text-4xl">What the electronics see</h2>
+      <dl id="ledger">
+        <div class="flex items-baseline border-b border-dotted border-ink py-3"><dt>Sensor resistance</dt><dd id="resistance" class="ml-auto font-medium">—</dd></div>
+        <div class="flex items-baseline border-b border-dotted border-ink py-3"><dt>Divider voltage</dt><dd id="voltage" class="ml-auto font-medium">—</dd></div>
+        <div class="flex items-baseline border-b border-dotted border-ink py-3"><dt>ADC count (of 1023)</dt><dd id="adc" class="ml-auto font-medium">—</dd></div>
+        <div class="flex items-baseline border-b border-dotted border-ink py-3"><dt>Motor drive (PWM)</dt><dd id="pwm" class="ml-auto font-medium">—</dd></div>
+        <div class="flex items-baseline border-b border-dotted border-ink py-3"><dt>Battery, 3.7 V Li‑Po</dt><dd id="battery" class="ml-auto font-medium">100%</dd></div>
+      </dl>
+    </div>
+
+    <div class="md:col-span-7">
+      <h2 class="mb-4 font-display text-4xl">Force over time</h2>
+      <div class="border-2 border-ink"><canvas id="graph" class="block h-60 w-full"></canvas></div>
+      <p class="mt-2">Dashed line is the limit. The line is green when safe, yellow near the limit, and red once it is crossed.</p>
+    </div>
+  </section>
+
+  <!-- signal path -->
+  <section class="mt-20">
+    <h2 class="mb-8 font-display text-4xl">How pressure becomes a buzz</h2>
+    <p class="-mt-4 mb-10 max-w-xl">Follow one squeeze through the sleeve, from your finger to the buzz you feel. Each step lights up as it happens, with its live value underneath.</p>
+    <ol id="path" class="relative grid gap-8 border-ink md:grid-cols-3 lg:grid-cols-6 lg:border-t-2">
+      <li class="node relative sm:pt-8"><i class="dot absolute -top-[9px] left-0 hidden h-4 w-4 rounded-full border-2 border-ink bg-paper transition sm:block"></i><div class="txt opacity-50 transition"><h3 class="font-display text-2xl leading-tight">You hold and put pressure</h3><p class="mt-2">You grip the tool. The sleeve is pressed between your finger and the shaft.</p><p id="s1" class="mt-3 border-t border-dotted border-ink pt-2 font-medium">—</p></div></li>
+      <li class="node relative sm:pt-8"><i class="dot absolute -top-[9px] left-0 hidden h-4 w-4 rounded-full border-2 border-ink bg-paper transition sm:block"></i><div class="txt opacity-50 transition"><h3 class="font-display text-2xl leading-tight">The sensor feels it</h3><p class="mt-2">The yellow pressure sensor lets more current through the harder you press. Its resistance falls.</p><p id="s2" class="mt-3 border-t border-dotted border-ink pt-2 font-medium">—</p></div></li>
+      <li class="node relative sm:pt-8"><i class="dot absolute -top-[9px] left-0 hidden h-4 w-4 rounded-full border-2 border-ink bg-paper transition sm:block"></i><div class="txt opacity-50 transition"><h3 class="font-display text-2xl leading-tight">Pressure becomes a number</h3><p class="mt-2">The change is turned into a voltage, then into a number from 0 to 1023 that the chip can read.</p><p id="s3" class="mt-3 border-t border-dotted border-ink pt-2 font-medium">—</p></div></li>
+      <li class="node relative sm:pt-8"><i class="dot absolute -top-[9px] left-0 hidden h-4 w-4 rounded-full border-2 border-ink bg-paper transition sm:block"></i><div class="txt opacity-50 transition"><h3 class="font-display text-2xl leading-tight">The chip checks the limit</h3><p class="mt-2">The blue chip compares that number with the safe limit you picked: low, mid or high.</p><p id="s4" class="mt-3 border-t border-dotted border-ink pt-2 font-medium">—</p></div></li>
+      <li class="node hot relative sm:pt-8"><i class="dot absolute -top-[9px] left-0 hidden h-4 w-4 rounded-full border-2 border-ink bg-paper transition sm:block"></i><div class="txt opacity-50 transition"><h3 class="font-display text-2xl leading-tight">The motor gets power</h3><p class="mt-2">Over the limit, the chip sends power pulses (PWM) to the motor. A harder squeeze means stronger pulses.</p><p id="s5" class="mt-3 border-t border-dotted border-ink pt-2 font-medium">—</p></div></li>
+      <li class="node hot relative sm:pt-8"><i class="dot absolute -top-[9px] left-0 hidden h-4 w-4 rounded-full border-2 border-ink bg-paper transition sm:block"></i><div class="txt opacity-50 transition"><h3 class="font-display text-2xl leading-tight">You feel the buzz</h3><p class="mt-2">The red motor vibrates against the tool, telling you to ease off without looking away from your work.</p><p id="s6" class="mt-3 border-t border-dotted border-ink pt-2 font-medium">—</p></div></li>
+    </ol>
+  </section>
+
+  <footer class="mt-24 border-t-2 border-ink py-6">
+    <p class="max-w-2xl">Sensor values are illustrative: about 100 kΩ with no load, falling to about 200 Ω at full force. This explains the idea;</p>
+    <p class="mt-3 font-display text-2xl italic">Haptic Sheath — capstone project | Made by Soumyosish Pal</p>
+  </footer>
+</main>
+
+<script>
+  // ---- settings ----
+  const LIMITS = { low: 70, med: 50, high: 30 };
+  const PULL_UP = 10000, SUPPLY = 5;
+
+  // ---- state ----
+  let level = "med", battery = 100, demoLeft = 0, history = [];
+
+  // ---- elements ----
+  const $ = (id) => document.getElementById(id);
+  const slider = $("force"), canvas = $("graph"), ctx = canvas.getContext("2d");
+  const levelButtons = document.querySelectorAll(".lvl");
+  const nodes = document.querySelectorAll(".node");
+
+  // ---- the physics, in four tiny functions ----
+  const fsrOhms   = (f) => Math.exp(Math.log(100000) + (Math.log(200) - Math.log(100000)) * f / 100);
+  const divider   = (ohms) => SUPPLY * PULL_UP / (ohms + PULL_UP);
+  const toAdc     = (v) => Math.round(v / SUPPLY * 1023);
+  const showOhms  = (o) => o >= 1000 ? (o / 1000).toFixed(1) + " kΩ" : Math.round(o) + " Ω";
+
+  // ---- graph ----
+  function drawGraph(limit) {
+    const r = window.devicePixelRatio || 1, w = canvas.clientWidth, h = canvas.clientHeight;
+    canvas.width = w * r; canvas.height = h * r;
+    ctx.setTransform(r, 0, 0, r, 0, 0);
+    const x = (i) => i * w / 119, y = (f) => h - h * f / 100;
+
+    ctx.strokeStyle = "rgba(22,18,15,.18)"; ctx.lineWidth = 1;     // ruled lines
+    for (let i = 1; i < 10; i++) { ctx.beginPath(); ctx.moveTo(0, h * i / 10); ctx.lineTo(w, h * i / 10); ctx.stroke(); }
+
+    ctx.setLineDash([8, 6]); ctx.strokeStyle = "#16120f"; ctx.lineWidth = 1.5;   // limit
+    ctx.beginPath(); ctx.moveTo(0, y(limit)); ctx.lineTo(w, y(limit)); ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.lineWidth = 3.5; ctx.lineCap = "round";                     // force line: green safe, yellow near, red over
+    for (let i = 1; i < history.length; i++) {
+      const p = history[i];
+      ctx.strokeStyle = p.vibrating ? "#ff4b1f" : p.near ? "#e0a800" : "#2e9d57";
+      ctx.beginPath(); ctx.moveTo(x(i - 1), y(history[i - 1].force)); ctx.lineTo(x(i), y(p.force)); ctx.stroke();
+    }
+  }
+
+  // ---- one update, 20 times a second ----
+  function update() {
+    // 1. force comes from the demo wave or the slider
+    if (demoLeft > 0) {
+      const t = (300 - demoLeft) / 300;
+      slider.value = Math.round(50 + 48 * Math.sin(t * Math.PI * 3 - Math.PI / 2));
+      if (--demoLeft === 0) slider.value = 0;
+    }
+    const force = Number(slider.value), limit = LIMITS[level];
+
+    // 2. electronics
+    const ohms = fsrOhms(force), volts = divider(ohms), adc = toAdc(volts);
+    const limitAdc = toAdc(divider(fsrOhms(limit)));
+    const buzzing = adc > limitAdc;
+    const pwm = buzzing ? Math.min(100, Math.round(30 + 70 * (adc - limitAdc) / (1023 - limitAdc))) : 0;
+    const near = force > limit * 0.8;
+
+    // 3. text
+    $("forceValue").textContent = force;
+    $("resistance").textContent = showOhms(ohms);
+    $("voltage").textContent = volts.toFixed(2) + " V";
+    $("adc").textContent = adc;
+    $("pwm").textContent = pwm + "%";
+    $("battery").textContent = Math.round(battery) + "%";
+    $("limitText").textContent = limit + "%";
+    $("status").textContent = buzzing ? "Too much force — motor buzzing" : near ? "Near the limit" : "Safe";
+
+    // 4. the plate flips to orange when buzzing
+    $("bar").style.width = force + "%";
+    $("bar").style.background = buzzing ? "#ff4b1f" : near ? "#e0a800" : "#2e9d57";
+    $("mark").style.left = limit + "%";
+
+    // 5. drawing: finger presses down, sleeve shakes, rings spread
+    $("finger").style.transform = `translateY(${force * 0.55}px)`;
+    $("motorGroup").classList.toggle("buzz", buzzing);
+    $("rings").setAttribute("opacity", buzzing ? 1 : 0);
+    $("motor").setAttribute("fill", buzzing ? "#ff4b1f" : "#8b8576");
+
+    // 6. live value under each step of the signal path
+    $("s1").textContent = "Force: " + force + "%";
+    $("s2").textContent = showOhms(ohms);
+    $("s3").textContent = volts.toFixed(2) + " V → " + adc;
+    $("s4").textContent = adc + " vs limit " + limitAdc + (buzzing ? " · over" : " · under");
+    $("s5").textContent = "PWM " + pwm + "%";
+    $("s6").textContent = buzzing ? "Buzzing" : "Quiet";
+
+    // signal path lights up
+    const lit = force > 2 ? (buzzing ? nodes.length : 4) : 0;
+    nodes.forEach((n, i) => n.classList.toggle("on", i < lit));
+
+    // 7. record + draw
+    history.push({ force, vibrating: buzzing, near });
+    if (history.length > 120) history.shift();
+    battery = Math.max(0, battery - (buzzing ? 0.01 : 0.002));
+    drawGraph(limit);
+  }
+
+  // ---- buttons ----
+  slider.addEventListener("input", () => { demoLeft = 0; });
+  levelButtons.forEach((b) => b.addEventListener("click", () => {
+    level = b.dataset.level;
+    levelButtons.forEach((o) => o.setAttribute("aria-pressed", o === b));
+  }));
+  $("demo").addEventListener("click", () => { demoLeft = 300; });
+  $("reset").addEventListener("click", () => {
+    demoLeft = 0; battery = 100; history = []; level = "med"; slider.value = 0;
+    levelButtons.forEach((o) => o.setAttribute("aria-pressed", o.dataset.level === "med"));
+  });
+
+  setInterval(update, 50);
+</script>
+</body>
+</html>
